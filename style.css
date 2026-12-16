@@ -87,7 +87,7 @@ h1, h2, h3 { text-wrap: balance; }
 .hero::before {
   /* a soft veil of light behind the text column */
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(70% 75% at 18% 40%, rgba(246, 248, 247, 0.72) 0%, rgba(246, 248, 247, 0.35) 45%, transparent 75%);
+  background: radial-gradient(70% 75% at 18% 40%, rgba(246, 248, 247, 0.72) 0%, rgba(246, 248, 247, 0.35) 45%, transparent 75%), var(--grain, none);
 }
 .hero::after {
   /* the forest dissolves into the page like low mist */
@@ -100,6 +100,7 @@ h1, h2, h3 { text-wrap: balance; }
   background: linear-gradient(var(--bg), rgba(246, 248, 247, 0));
 }
 .contact-inner, .foot { position: relative; z-index: 1; }
+.contact::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--grain, none); }
 .hero-inner {
   width: min(var(--max), 100% - 48px); margin: 0 auto; padding-top: max(18vh, 120px);
 }
@@ -230,3 +231,7 @@ main { width: min(var(--max), 100% - 48px); margin: 0 auto; }
   .btn, .card { transition: none; }
   .js .rise { opacity: 1; transform: none; transition: none; }
 }
+
+/* comfortable tap targets for the text links */
+.mark, .card-link, .foot a { display: inline-flex; align-items: center; min-height: 44px; }
+.email { display: inline-block; padding-block: 8px; }

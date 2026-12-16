@@ -23,12 +23,13 @@
   const R = Math.random;
 
   /* ---------------- wind: slow base drift + gusts + the cursor ---------------- */
-  const wind = { x: 0.35, gust: 0, t: 0 };
+  const wind = { x: 0.35, gust: 0, t: 0, kick: 0 };
   function updateWind(dt) {
     wind.t += dt;
+    wind.kick *= Math.exp(-dt * 1.4);                 // a click or a fast pass of the cursor, settling back
     // layered sines read as irregular gusts without looking periodic
     const g = Math.sin(wind.t * 0.31) * 0.6 + Math.sin(wind.t * 0.77 + 1.3) * 0.3 + Math.sin(wind.t * 1.9 + 4.1) * 0.12;
-    wind.gust = Math.max(0, g) ** 2;
+    wind.gust = Math.max(0, g) ** 2 + wind.kick;
     wind.x = 0.25 + wind.gust * 1.4;
   }
   const pointer = { x: -9999, y: -9999, vx: 0, vy: 0, last: 0 };
@@ -38,6 +39,11 @@
     pointer.vy = ((e.clientY - pointer.y) / dt) * 16;
     if (Math.abs(pointer.vx) > 200) pointer.vx = 0;   // first event jump
     pointer.x = e.clientX; pointer.y = e.clientY; pointer.last = now;
+    // brushing past the tree stirs its branches
+    const r = treeCanvas.getBoundingClientRect();
+    if (e.clientX > r.left + r.width * 0.25 && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom) {
+      wind.kick = Math.min(1.4, wind.kick + Math.hypot(pointer.vx, pointer.vy) * 0.01);
+    }
   }, { passive: true });
 
   /* ---------------- sprites: drawn once, reused for every particle ---------------- */
@@ -254,6 +260,48 @@
     pointer.vx *= 0.9; pointer.vy *= 0.9;
   }
 
+  /* ---------------- a click releases a swirl of petals and a gust ---------------- */
+  function burst(x, y, n) {
+    for (let i = 0; i < n; i++) {
+      const p = spawn(false), a = R() * Math.PI * 2, s = 1.5 + R() * 4.5;
+      p.x = x; p.y = y; p.vx = Math.cos(a) * s; p.vy = Math.sin(a) * s - 1.8;
+      p.leaf = R() < 0.15; p.img = p.leaf ? LEAVES[(R() * LEAVES.length) | 0] : PETALS[(R() * PETALS.length) | 0];
+      p.size = (p.leaf ? 22 : 18) * p.z; p.vflip = 0.12 + R() * 0.1; p.life = 0.5;
+      parts.push(p);
+    }
+    wind.kick = Math.min(1.6, wind.kick + 0.9);
+  }
+  window.addEventListener("pointerdown", (e) => {
+    if (paused || reduce || e.button > 0) return;
+    burst(e.clientX, e.clientY, W < 700 ? 10 : 16);
+  }, { passive: true });
+
+  /* ---------------- a few birds crossing the morning sky ---------------- */
+  const birds = [];
+  function resetFlock() {
+    birds.length = 0;
+    const hy = hero.offsetHeight, y0 = hy * (0.1 + R() * 0.06), n = 3 + ((R() * 3) | 0), dir = 1;
+    for (let i = 0; i < n; i++) birds.push({ x: -40 - i * (22 + R() * 18), y: y0 + (R() - 0.5) * 30 + i * 6, s: 0.7 + R() * 0.5, ph: R() * 6.28, sp: 34 + R() * 10, dir });
+  }
+  function drawBirds(dt, time) {
+    if (!birds.length) return;
+    const top = hero.getBoundingClientRect().top;
+    fctx.strokeStyle = "rgba(38, 52, 48, 0.62)"; fctx.lineCap = "round"; fctx.lineJoin = "round";
+    let gone = true;
+    for (const b of birds) {
+      b.x += b.sp * dt; b.y += Math.sin(time * 0.7 + b.ph) * 4 * dt;
+      if (b.x < W + 40) gone = false;
+      const flap = Math.sin(time * 7.5 + b.ph), w = 9 * b.s, y = b.y + top;
+      fctx.lineWidth = 1.5 * b.s;
+      fctx.beginPath();
+      fctx.moveTo(b.x - w, y - flap * w * 0.55);
+      fctx.quadraticCurveTo(b.x - w * 0.45, y - w * 0.35 - flap * w * 0.25, b.x, y);
+      fctx.quadraticCurveTo(b.x + w * 0.45, y - w * 0.35 - flap * w * 0.25, b.x + w, y - flap * w * 0.55);
+      fctx.stroke();
+    }
+    if (gone) { birds.length = 0; setTimeout(resetFlock, 9000 + R() * 12000); }
+  }
+
   /* ---------------- loop, visibility, pause ---------------- */
   let frameNo = 0, running = !reduce, paused = reduce, last = performance.now(), time = 0, heroOn = true;
   function frame(now) {
@@ -262,6 +310,7 @@
     updateWind(dt);
     if (heroOn && (frameNo++ & 1) === 0) drawTree(time);
     stepFx(dt, time);
+    if (heroOn) drawBirds(dt, time);
     requestAnimationFrame(frame);
   }
   function setRunning() {
@@ -290,7 +339,9 @@
       // start with the air already full, not an empty sky
       for (let i = 0; i < count(); i++) { const p = spawn(false); p.y = R() * H; p.life = 1; parts.push(p); }
       requestAnimationFrame(frame);
+      setTimeout(resetFlock, 1500);
     }
   };
+  window.__nature = { count: () => parts.length, paused: () => paused, kick: () => wind.kick };   // for automated checks
   if (document.readyState === "complete") init(); else window.addEventListener("load", init);
 })();
